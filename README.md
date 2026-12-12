@@ -16,27 +16,30 @@ backend/
 ├── src/
 │   ├── server.ts                   # Point d'entrée HTTP, nettoyage orphelin au démarrage, arrêt propre
 │   ├── app.ts                      # Fabrique Express (middlewares, routes, gestion d'erreurs)
-│   ├── config/
-│   │   └── mediaConfig.ts          # Configuration via variables d'environnement et whitelist formats
-│   ├── types/
-│   │   └── media.ts                # Types TypeScript (tâches, événements SSE, métadonnées, config)
-│   ├── uploads/
-│   │   └── multerUploads.ts        # Configuration Multer existante (limite 200 Mo, fileFilter)
-│   ├── routes/
-│   │   └── conversionRoutes.ts     # Routes /api/conversions
-│   ├── controllers/
-│   │   └── conversionController.ts # Validation HTTP, SSE, streaming téléchargement, annulation
-│   ├── services/
-│   │   ├── ffprobeService.ts       # Analyse média avec FFprobe via spawn()
-│   │   ├── ffmpegService.ts        # Conversion audio avec FFmpeg via spawn() + -progress pipe:1
-│   │   ├── jobManager.ts           # Orchestration des tâches, file bornée, SSE, TTL mémoire/fichiers
-│   │   └── cleanupService.ts       # Suppression centralisée, verrouillage anti-doublon et orphelins
-│   ├── middleware/
-│   │   ├── errMiddleware.ts        # Classe AppError et gestion centralisée des erreurs Express
-│   │   └── sendMessage.ts          # Middleware utilitaire historique
-│   └── utils/
-│       ├── pathSecurity.ts         # Validation UUID, confinement de chemins, Content-Disposition sûr
-│       └── spawnHelper.ts          # Arrêt propre des processus enfants (SIGTERM -> SIGKILL)
+│   ├── shared/
+│   │   └── middleware/
+│   │       ├── errMiddleware.ts    # Gestion centralisée des erreurs Express
+│   │       └── sendMessage.ts      # Middleware utilitaire historique
+│   └── modules/
+│       └── media/
+│           ├── config/
+│           │   └── mediaConfig.ts          # Configuration média et whitelist formats
+│           ├── types/
+│           │   └── media.ts                # Types tâches, événements SSE, métadonnées et config
+│           ├── uploads/
+│           │   └── multerUploads.ts        # Configuration Multer (limite 200 Mo, fileFilter)
+│           ├── routes/
+│           │   └── conversionRoutes.ts     # Routes /api/conversions
+│           ├── controllers/
+│           │   └── conversionController.ts # Validation HTTP, SSE, téléchargement, annulation
+│           ├── services/
+│           │   ├── ffprobeService.ts       # Analyse média avec FFprobe via spawn()
+│           │   ├── ffmpegService.ts        # Conversion audio avec FFmpeg via spawn() + -progress pipe:1
+│           │   ├── jobManager.ts           # Orchestration, file bornée, SSE et TTL
+│           │   └── cleanupService.ts       # Suppression centralisée et nettoyage des orphelins
+│           └── utils/
+│               ├── pathSecurity.ts         # Validation UUID, confinement chemins et Content-Disposition
+│               └── spawnHelper.ts          # Arrêt propre des processus enfants (SIGTERM -> SIGKILL)
 └── tests/
     ├── helpers/mockBinaries.ts     # Exécutables simulés Node.js lancés via spawn() pour les tests
     ├── unit.test.ts                # Tests unitaires (sécurité, FFprobe, FFmpeg, CleanupService)
@@ -56,7 +59,7 @@ FFprobe et FFmpeg sont lancés avec `spawn(executable, args, { shell: false, win
 - Les messages `stderr` ne sont **pas** interprétés automatiquement comme un échec (FFmpeg y écrit des informations et avertissements non bloquants) ; seul le code de sortie (`code !== 0` ou arrêt par signal) détermine l'échec.
 - Des timeouts (`FFPROBE_TIMEOUT_MS`, `FFMPEG_TIMEOUT_MS`) et un `AbortController` permettent d'interrompre les processus (`SIGTERM` puis `SIGKILL` après 2 secondes via `terminateChildProcess`) afin d'éviter les processus orphelins.
 
-### Analyse avec FFprobe (`src/services/ffprobeService.ts`)
+### Analyse avec FFprobe (`src/modules/media/services/ffprobeService.ts`)
 
 Arguments exécutés :
 ```text
@@ -69,9 +72,9 @@ Contrôles appliqués :
 4. Vérification de la présence d'au moins un flux audio exploitable.
 5. Extraction d'une durée positive et inférieure à `MAX_DURATION_SECONDS`.
 
-### Extraction audio avec FFmpeg (`src/services/ffmpegService.ts`)
+### Extraction audio avec FFmpeg (`src/modules/media/services/ffmpegService.ts`)
 
-Format de sortie actuellement autorisé dans `ALLOWED_AUDIO_FORMATS` (`src/config/mediaConfig.ts`) :
+Format de sortie actuellement autorisé dans `ALLOWED_AUDIO_FORMATS` (`src/modules/media/config/mediaConfig.ts`) :
 - `mp3` : codec `libmp3lame`, bitrate `192k`, type MIME `audio/mpeg`, extension `.mp3`.
 
 Arguments exécutés :
@@ -217,7 +220,7 @@ Types d'événements émis :
 
 ## 7. Cycle de vie et nettoyage automatique des fichiers
 
-Le nettoyage est centralisé dans `src/services/cleanupService.ts` avec déduplication des suppressions concurrentes et vérification stricte que tout chemin supprimé appartient à `UPLOAD_DIR` ou `OUTPUT_DIR` :
+Le nettoyage est centralisé dans `src/modules/media/services/cleanupService.ts` avec déduplication des suppressions concurrentes et vérification stricte que tout chemin supprimé appartient à `UPLOAD_DIR` ou `OUTPUT_DIR` :
 
 1. **Réception :** Multer enregistre la vidéo dans `upload/`. Si la validation initiale échoue (fichier vide, format de sortie interdit, file saturée), le fichier est supprimé immédiatement.
 2. **Conversion réussie :** Dès que le `.mp3` généré est vérifié (présent et non vide), la vidéo d'entrée est supprimée.
@@ -242,7 +245,7 @@ Le nettoyage est centralisé dans `src/services/cleanupService.ts` avec dédupli
 
 ### Limites connues et documentées
 - **Absence d'authentification utilisateur :** conformément au périmètre actuel du projet, aucun système de comptes/tokens n'est implémenté ; toute personne disposant d'un `jobId` UUID v4 valide peut consulter son état ou le télécharger avant expiration/suppression.
-- **Stockage Multer existant (`src/uploads/multerUploads.ts`) :** conservé tel quel selon les consignes ; il nomme les fichiers entrants avec `Date.now() + "mp4"`, ce qui peut provoquer une collision si deux uploads arrivent exactement dans la même milliseconde, et il accepte les MIME `video/mov` / `video/mkv` (certains navigateurs envoient `video/quicktime` ou `video/x-matroska`).
+- **Stockage Multer existant (`src/modules/media/uploads/multerUploads.ts`) :** conservé tel quel selon les consignes ; il nomme les fichiers entrants avec `Date.now() + "mp4"`, ce qui peut provoquer une collision si deux uploads arrivent exactement dans la même milliseconde, et il accepte les MIME `video/mov` / `video/mkv` (certains navigateurs envoient `video/quicktime` ou `video/x-matroska`).
 - **État en mémoire :** les tâches en cours sont stockées en mémoire (`Map`), sans persistance Redis/BDD, ce qui correspond à cette première version mono-instance.
 
 ---

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { pipeline } from "node:stream/promises";
 import type { NextFunction, Request, Response } from "express";
 import { DEFAULT_AUDIO_FORMAT, getAllowedAudioFormatConfig } from "../config/mediaConfig.ts";
-import { AppError } from "../middleware/errMiddleware.ts";
+import { AppError } from "../../../shared/middleware/errMiddleware.ts";
 import type { CleanupService } from "../services/cleanupService.ts";
 import type { JobManager } from "../services/jobManager.ts";
 import { buildSafeContentDisposition, isValidJobId } from "../utils/pathSecurity.ts";

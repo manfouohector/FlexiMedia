@@ -1,11 +1,11 @@
 import express, { type Express } from "express";
-import { loadMediaConfig } from "./config/mediaConfig.ts";
-import errMiddleware from "./middleware/errMiddleware.ts";
-import { createConversionRouter } from "./routes/conversionRoutes.ts";
-import { CleanupService } from "./services/cleanupService.ts";
-import { JobManager } from "./services/jobManager.ts";
-import type { MediaConverterConfig } from "./types/media.ts";
-import { upload } from "./uploads/multerUploads.ts";
+import { loadMediaConfig } from "./modules/media/config/mediaConfig.ts";
+import { createConversionRouter } from "./modules/media/routes/conversionRoutes.ts";
+import { CleanupService } from "./modules/media/services/cleanupService.ts";
+import { JobManager } from "./modules/media/services/jobManager.ts";
+import type { MediaConverterConfig } from "./modules/media/types/media.ts";
+import { upload } from "./modules/media/uploads/multerUploads.ts";
+import errMiddleware from "./shared/middleware/errMiddleware.ts";
 
 export interface AppContext {
     app: Express;

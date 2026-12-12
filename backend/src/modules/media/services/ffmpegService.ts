@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs/promises";
-import { AppError } from "../middleware/errMiddleware.ts";
+import { AppError } from "../../../shared/middleware/errMiddleware.ts";
 import type { AudioFormatConfig } from "../types/media.ts";
 import { appendBounded, terminateChildProcess } from "../utils/spawnHelper.ts";
 

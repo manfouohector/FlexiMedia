@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { Request, Response } from "express";
 import { getAllowedAudioFormatConfig } from "../config/mediaConfig.ts";
-import { AppError } from "../middleware/errMiddleware.ts";
+import { AppError } from "../../../shared/middleware/errMiddleware.ts";
 import type {
     AudioFormatConfig,
     ConversionEvent,
