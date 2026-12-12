@@ -1,0 +1,54 @@
+import express, { type Express } from "express";
+import { loadMediaConfig } from "./config/mediaConfig.ts";
+import errMiddleware from "./middleware/errMiddleware.ts";
+import { createConversionRouter } from "./routes/conversionRoutes.ts";
+import { CleanupService } from "./services/cleanupService.ts";
+import { JobManager } from "./services/jobManager.ts";
+import type { MediaConverterConfig } from "./types/media.ts";
+import { upload } from "./uploads/multerUploads.ts";
+
+export interface AppContext {
+    app: Express;
+    config: MediaConverterConfig;
+    cleanupService: CleanupService;
+    jobManager: JobManager;
+}
+
+export function createApp(configOverrides: Partial<MediaConverterConfig> = {}): AppContext {
+    const config = loadMediaConfig(configOverrides);
+    const cleanupService = new CleanupService([config.uploadDir, config.outputDir]);
+    const jobManager = new JobManager(config, cleanupService);
+
+    const app = express();
+    app.disable("x-powered-by");
+
+    app.use((req, res, next) => {
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        next();
+    });
+
+    app.get("/api/health", (req, res) => {
+        res.status(200).json({
+            success: true,
+            status: "ok",
+            ...jobManager.getStats()
+        });
+    });
+
+    app.use("/api/conversions", createConversionRouter({ jobManager, cleanupService }));
+
+    // Route historique conservée pour compatibilité avec les tests initiaux Multer.
+    app.post("/test", upload.single("video"), (req, res) => {
+        console.log(req.file);
+        res.send("video bien reçu");
+    });
+
+    app.use(errMiddleware);
+
+    return {
+        app,
+        config,
+        cleanupService,
+        jobManager
+    };
+}
